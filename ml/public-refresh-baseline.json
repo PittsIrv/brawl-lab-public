@@ -24,7 +24,7 @@
   },
   "collector": {
     "enabled": true,
-    "maxPlayers": 3000,
-    "requestsPerSecond": 5
+    "maxPlayers": 9000,
+    "requestsPerSecond": 10
   }
 }

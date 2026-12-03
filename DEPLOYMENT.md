@@ -79,8 +79,8 @@ Supercell moved its blog URLs. The reviewed article and gameplay-link list now
 use the canonical /brawlstars/en/blog paths. Current archived data ends November
 26 04:55:13 UTC, revision fe1b75b2f08bc44ce1fb0a6b859738502af52060.
 
-To avoid repeating the season-opening-data stall, each run samples up to 3,000
-known Ranked players at five API requests/second, with bounded retries and
+To avoid repeating the season-opening-data stall, each run samples up to 9,000
+known Ranked players at up to ten API requests/second, with bounded retries and
 authentication/rate/failure handling. Seeds are selected independently of outcomes
 from recent archive row groups and balanced by their recorded rank bands. Recent
 logs are reconstructed into complete first-to-two sets only; team membership,
@@ -97,3 +97,13 @@ the new sample. Outcome-safe chronological split gaps, minimum counts, optimizer
 calibration, held-out quality gates, and seven-day source-age deadline remain.
 Future season boundaries still require review; this change implements ongoing
 sampling within a reviewed season, not automatic interpretation of patches.
+
+Live-sample follow-up: the first 3,000-player run collected 13,713 complete-set
+observations with zero request failures, but the complete-day split discarded the
+current day and left only 197/303 Mythic/Legendary validation sets. Increase the
+bounded sample to 9,000 players at at most ten requests/second (429 backoff remains).
+For live samples use the latest complete UTC hour, fixed twelve-hour validation
+and test windows and two-hour embargoes. This is chosen for rolling-log coverage,
+not prediction scores; all per-rank count and held-out performance gates remain.
+Archive-only refreshes retain their complete-day protocol. Patch fingerprints
+must be computed from UTF-8 bytes, matching production decoding.
