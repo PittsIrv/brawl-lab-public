@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
+import {waitForPublicAsset} from './wait-public-asset.mjs';
 import {readFileSync} from 'node:fs';
 const origin='https://brawl-lab-ten.vercel.app';
 const local=readFileSync('dist-public/index.html','utf8');
 const asset=local.match(/src="([^\"]+\.js)"/)?.[1];assert.ok(asset,'Build must identify a JS asset');
-const page=await fetch(origin,{cache:'no-store'});assert.equal(page.status,200);
-assert.ok((await page.text()).includes(asset),'Production must serve the newly built asset');
+await waitForPublicAsset(origin,asset);
 const js=await fetch(new URL(asset,origin));assert.equal(js.status,200);
 const snapshot=JSON.parse(readFileSync('public-app/data/snapshot.json','utf8'));
 const content=await js.text();
