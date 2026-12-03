@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {cpSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 const run=(cmd,args,cwd=process.cwd())=>{const p=spawnSync(cmd,args,{cwd,stdio:'inherit'});if(p.status!==0)throw new Error(`${cmd} failed (${p.status})`);};
+run('node',['scripts/test-public-release-check.mjs']);
 run('npm',['run','typecheck']);run('npm',['test']);run('npm',['run','build:public']);
 const stage=resolve('work/public-release');mkdirSync(stage,{recursive:true});
 for(const e of readdirSync(stage))if(e!=='.vercel')rmSync(join(stage,e),{recursive:true,force:true});

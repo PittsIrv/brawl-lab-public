@@ -107,3 +107,29 @@ and test windows and two-hour embargoes. This is chosen for rolling-log coverage
 not prediction scores; all per-rank count and held-out performance gates remain.
 Archive-only refreshes retain their complete-day protocol. Patch fingerprints
 must be computed from UTF-8 bytes, matching production decoding.
+
+### Verified December 3 release
+
+Cloud run 47220446937 (reviewed source d9206cb) collected 9,000 logs with zero
+request failures and 40,489 complete-set observations before deduplication. Newest
+source match: December 3 23:00:22 UTC. Released snapshot 20261203T230343Z uses
+official Ranked season 51 and the reviewed November 11 patch.
+
+Mythic: 287,981 / 1,650 / 3,891 train/validation/test sets; test log loss
+0.65768, Brier 0.23263, AUC 0.65269. Legendary: 110,193 / 2,784 / 8,999;
+log loss 0.66319, Brier 0.23547, AUC 0.63713. Both passed existing gates.
+Masters (1,826 / 954 / 4,592) and Pro (zero) remain insufficient-data.
+Matching positive-pair and opposing-pair aggregates were rebuilt.
+
+Vercel deployed asset /assets/index-U6HNSPtR.js. The immediate cloud read-back
+failed because the production alias briefly served the previous HTML. A subsequent
+exact-asset/version/status verification passed, including private-route 404s, and
+browser checks confirmed current-season final-pick probabilities, hot picks,
+combo discovery and counter discovery. The cloud run remains marked failed for
+that initial check; do not misreport it as a successful full workflow.
+
+The verifier now retries alias propagation up to twelve times, five seconds apart,
+with per-request timeouts. It still requires the exact expected asset, version and
+status, and checks private routes. Tests cover delayed propagation, an indefinitely
+stale asset, and a failed HTTP response. No retraining is needed for this verifier
+change; the live release above was checked independently.
