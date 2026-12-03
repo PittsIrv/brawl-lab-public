@@ -1,23 +1,30 @@
 {
-  "reviewedAt": "2026-11-10",
+  "reviewedAt": "2026-12-03",
   "regime": {
-    "rankedSeasonId": 50,
-    "rankedSeasonEvidence": "Official API via private maintenance endpoint confirmed Ranked season 50 on 2026-10-30; automated runs recheck through official API proxy.",
-    "balancePatchId": "2026-11-03",
-    "balancePatchSource": "https://supercell.com/en/games/brawlstars/blog/game-updates/release-notes-november-2026/",
-    "balancePatchNote": "November 3 official update. Exclude the entire release date because maintenance completion time is not independently verified.",
-    "sourcePartition": "season55",
-    "localFile": "season55.parquet",
-    "start": "20261104T000000.000Z",
-    "end": "20261119T090000.000Z"
+    "rankedSeasonId": 51,
+    "rankedSeasonEvidence": "Official API probe confirmed season 51 on December 3. Provider season56 starts November 19 09:00 UTC; exclude that transition day conservatively. The provider label is not the official season ID.",
+    "balancePatchId": "2026-11-11",
+    "balancePatchSource": "https://supercell.com/brawlstars/en/blog/game-updates/release-notes-november-2026/",
+    "balancePatchNote": "Reviewed November 11 maintenance changes on December 3. Only matches after that update and the November 19 Ranked reset are eligible.",
+    "sourcePartition": "season56",
+    "localFile": "season56.parquet",
+    "start": "20261120T000000.000Z",
+    "end": "20261217T090000.000Z"
   },
   "officialArticles": {
-    "https://supercell.com/en/games/brawlstars/blog/game-updates/release-notes-november-2026/": "a2a838be843b292e6044e5ff0ce94bbeb8721cdbc68af61acf457063d601597d"
+    "https://supercell.com/brawlstars/en/blog/game-updates/release-notes-november-2026/": "f9b16a604eae69a0b7a1842854a6a207ef46fd729b0c9f70e2bdc964225f4b0c"
   },
   "officialNews": {
-    "url": "https://supercell.com/en/games/brawlstars/blog/",
+    "url": "https://supercell.com/brawlstars/en/blog/",
     "releaseLinks": [
-      "https://supercell.com/en/games/brawlstars/blog/game-updates/release-notes-november-2026/"
+      "https://supercell.com/brawlstars/en/blog/game-updates/release-notes-november-2026/",
+      "https://supercell.com/brawlstars/en/blog/release-notes/release-notes-august-2026/",
+      "https://supercell.com/brawlstars/en/blog/release-notes/release-notes-june-2026/"
     ]
+  },
+  "collector": {
+    "enabled": true,
+    "maxPlayers": 3000,
+    "requestsPerSecond": 5
   }
 }

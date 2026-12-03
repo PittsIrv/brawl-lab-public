@@ -9,7 +9,9 @@ import pandas as pd
 import pyarrow.parquet as pq
 from time_stats import write_time_stats
 
-p=argparse.ArgumentParser();p.add_argument('--data-dir',required=True);p.add_argument('--regime',default='ml/regime.json');p.add_argument('--catalog',default='lib/data/brawlers.json');p.add_argument('--skip-time-stats',action='store_true',help='Prepare draft inputs without the independent historical activity analysis');p.add_argument('--win-time-history',action='store_true',help='Write private longitudinal inputs beside the raw data; never publish this NPZ');args=p.parse_args();root=Path(args.data_dir);regime=json.load(open(args.regime))
+p=argparse.ArgumentParser();p.add_argument('--data-dir',required=True);p.add_argument('--regime',default='ml/regime.json');p.add_argument('--catalog',default='lib/data/brawlers.json');p.add_argument('--sample-fraction',type=float,default=.25);p.add_argument('--skip-time-stats',action='store_true',help='Prepare draft inputs without the independent historical activity analysis');p.add_argument('--win-time-history',action='store_true',help='Write private longitudinal inputs beside the raw data; never publish this NPZ');args=p.parse_args();root=Path(args.data_dir);regime=json.load(open(args.regime))
+if not 0<args.sample_fraction<=1:raise ValueError('Sample fraction must be in (0,1]')
+sample_limit=round(args.sample_fraction*100)
 cat=json.load(open(args.catalog));canon=lambda s:re.sub('[^A-Z0-9]','',str(s).upper());lookup={canon(b['name']):b for b in cat}
 roster=sorted(cat,key=lambda b:b['id']);by_name={canon(b['name']):i for i,b in enumerate(roster)}
 columns=['battle_time','mode','map','record']+[f't{t}_b{i}_{f}' for t in [1,2] for i in range(3) for f in ['name','tag','power','elo']]
@@ -42,8 +44,8 @@ for bi,batch in enumerate(pq.ParquetFile(root/regime['localFile']).iter_batches(
  # Canonical participant identity and timestamp identify the same match across player perspectives.
  identity=pd.DataFrame(np.sort(tags,axis=1));identity['time']=times;identity['map']=d['map'].to_numpy();identity['mode']=d['mode'].to_numpy()
  hashes=pd.util.hash_pandas_object(identity,index=False).to_numpy(dtype=np.uint64)
- # Label-independent fixed 25% sample for a bounded, reproducible first model.
- take=np.ones(len(hashes),dtype=bool) if args.win_time_history else (hashes%100)<25
+ # Label-independent configurable sample; downstream per-split caps remain.
+ take=np.ones(len(hashes),dtype=bool) if args.win_time_history else (hashes%100)<sample_limit
  out=pd.DataFrame({'time':times[take],'map':d['map'].to_numpy()[take],'mode':d['mode'].to_numpy()[take],'y':y[take],'key':hashes[take],'tier':tier[take]})
  for i in range(6):out[f'b{i}']=b[take,i]
  if args.win_time_history:
@@ -52,11 +54,11 @@ for bi,batch in enumerate(pq.ParquetFile(root/regime['localFile']).iter_batches(
    out[f'r{i}']=ranks[valid][take,i]
  chunks.append(out)
  if bi%5==0:print('Audited',counts['raw'],'rows; eligible',counts['eligible_before_dedup'],flush=True)
-d=pd.concat(chunks,ignore_index=True);before=int(((d.key%100)<25).sum())
+d=pd.concat(chunks,ignore_index=True);before=int(((d.key%100)<sample_limit).sum())
 # Conflicting outcomes for an identical identity are excluded, not arbitrarily selected.
 # Team orientation can differ, so identify winner by its canonical three brawler IDs.
 d['winning_team']=['-'.join(map(str,sorted(row[:3] if y else row[3:]))) for row,y in zip(d[[f'b{i}' for i in range(6)]].to_numpy(),d.y)]
-conflicts=d.groupby('key').winning_team.nunique();bad=set(conflicts[conflicts>1].index);d=d[~d.key.isin(bad)].drop_duplicates('key').sort_values(['time','key']);counts['sampled_conflicting_identities']=sum(k%100<25 for k in bad);counts['sampled_duplicates_removed']=before-int(((d.key%100)<25).sum());d=d.drop(columns='winning_team')
+conflicts=d.groupby('key').winning_team.nunique();bad=set(conflicts[conflicts>1].index);d=d[~d.key.isin(bad)].drop_duplicates('key').sort_values(['time','key']);counts['sampled_conflicting_identities']=sum(k%100<sample_limit for k in bad);counts['sampled_duplicates_removed']=before-int(((d.key%100)<sample_limit).sum());d=d.drop(columns='winning_team')
 if args.win_time_history:
  # Participant codes permit private repeated-player analysis without saving tags.
  # Codes remain linkable records, so this entire file is PRIVATE, never a public artifact.
@@ -71,8 +73,8 @@ if args.win_time_history:
   history_hash=hashlib.file_digest(history_file,'sha256').hexdigest()
  (root/'win-time-private.meta.json').write_text(json.dumps({'schema':1,'sampleFraction':1,'rows':len(d),'inputSha256':json.loads((root/'provenance.json').read_text())['sha256'],'historySha256':history_hash}))
 # Retain full histories privately for longitudinal work, then reproduce the
-# original label-independent 25% draft/activity sample without changing release inputs.
-d=d[(d.key%100)<25]
+# requested label-independent draft/activity sample before per-split caps.
+d=d[(d.key%100)<sample_limit]
 # Timing must precede split gaps and model caps, which distort activity counts.
 if not args.skip_time_stats:write_time_stats(d, regime, root)
 # Absolute UTC chronological boundaries, with gaps to separate adjacent battles/sets.
@@ -91,5 +93,5 @@ for split,mask in splits.items():
  ranges[split]=[s.time.min(),s.time.max()];split_counts[split]=len(s)
 assert all(set(arrays[a+'_key']).isdisjoint(set(arrays[b+'_key'])) for a,b in [('train','validation'),('train','test'),('validation','test')])
 np.savez_compressed(root/'prepared.npz',**arrays)
-audit={'regime':regime,'counts':dict(counts),'unknown_names':dict(unknown),'raw_time_range':[min(bounds),max(bounds)],'record_patterns':dict(records),'split_counts':split_counts,'split_ranges':ranges,'sample_fraction':0.25,'maps':[{'mode':a,'name':b} for a,b in map_keys],'modes':mode_names,'brawlers':[{'id':b['id'],'name':b['name']} for b in roster],'filters':['Valid completed first-to-two set','Six distinct brawlers and players','All six power level 11','Known catalog brawlers','No player identifiers, MVP, duration, outcome-derived stats, or source skill_ns as features'],'evaluation_limit':'Chronological match split, not player-disjoint. Repeated players can occur across partitions. Missing bans and pick order; unobserved substitutions are not labeled.'}
+audit={'regime':regime,'counts':dict(counts),'unknown_names':dict(unknown),'raw_time_range':[min(bounds),max(bounds)],'record_patterns':dict(records),'split_counts':split_counts,'split_ranges':ranges,'sample_fraction':args.sample_fraction,'maps':[{'mode':a,'name':b} for a,b in map_keys],'modes':mode_names,'brawlers':[{'id':b['id'],'name':b['name']} for b in roster],'filters':['Valid completed first-to-two set','Six distinct brawlers and players','All six power level 11','Known catalog brawlers','No player identifiers, MVP, duration, outcome-derived stats, or source skill_ns as features'],'evaluation_limit':'Chronological match split, not player-disjoint. Repeated players can occur across partitions. Missing bans and pick order; unobserved substitutions are not labeled.'}
 (root/'audit.json').write_text(json.dumps(audit,indent=2));print(json.dumps({k:v for k,v in audit.items() if k in ['counts','unknown_names','split_counts','split_ranges','raw_time_range']},indent=2),flush=True)

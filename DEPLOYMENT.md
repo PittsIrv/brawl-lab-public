@@ -66,3 +66,34 @@ chosen before looking at outcomes. If the candidate fails, publish the blocker.
 The earlier 72-hour/two-day blocker description above documents the initial
 investigation, not this revised policy. Continuing beyond November 13 02:35:30
 UTC requires newer source matches; no build can extend that deadline.
+
+## December 3 recovery and daily official sampling
+
+Reviewed official season 51, provider partition season56 and November 11 balance
+maintenance. The provider calendar and metadata place the reset on November 19
+09:00 UTC; exclude that whole date and begin November 20. The official API must
+still confirm season 51 each run. Conservative next boundary is December 17
+09:00 UTC; changed official season/patch continues to stop training for review.
+
+Supercell moved its blog URLs. The reviewed article and gameplay-link list now
+use the canonical /brawlstars/en/blog paths. Current archived data ends November
+26 04:55:13 UTC, revision fe1b75b2f08bc44ce1fb0a6b859738502af52060.
+
+To avoid repeating the season-opening-data stall, each run samples up to 3,000
+known Ranked players at five API requests/second, with bounded retries and
+authentication/rate/failure handling. Seeds are selected independently of outcomes
+from recent archive row groups and balanced by their recorded rank bands. Recent
+logs are reconstructed into complete first-to-two sets only; team membership,
+brawlers, map, mode, chronology and result validity must agree. Truncated oldest
+groups are discarded. This conservative reconstruction does not recover draft
+order and may miss sets. Raw tags/logs/merged parquet remain runner-temporary and
+are never published as artifacts or committed. It is not a persistent personal
+history collector and cannot recover matches outside the API's rolling logs.
+
+Archive and new observations are deduplicated by the existing preparation path,
+restricted to the reviewed current patch/season and recent 21-day window. Use all
+eligible input rows before existing per-split caps, instead of discarding 75% of
+the new sample. Outcome-safe chronological split gaps, minimum counts, optimizer,
+calibration, held-out quality gates, and seven-day source-age deadline remain.
+Future season boundaries still require review; this change implements ongoing
+sampling within a reviewed season, not automatic interpretation of patches.
