@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import requests
 import pyarrow.parquet as pq
+from collect_recent import collect, merge_inputs, CollectionBlocked
 
 class RefreshBlocked(ValueError):
     """Expected upstream condition: publish status without renewing predictions."""
@@ -112,6 +113,7 @@ def probe_api(regime, status):
 
 def refresh(root, baseline, status):
     regime=baseline['regime']
+    token=os.environ.get('BRAWL_STARS_API_TOKEN','')
     probe_api(regime,status)
     print(json.dumps({'officialRankedSeasonId':status['officialRankedSeasonId'],'apiProbe':status['apiProbe']}),flush=True)
     news=baseline['officialNews']
@@ -131,7 +133,7 @@ def refresh(root, baseline, status):
     metadata=get(f'https://huggingface.co/datasets/EliF77/brawlstars-ranked/resolve/{revision}/metadata.json').json()
     if metadata.get('season',{}).get('season_label')==regime['sourcePartition']:
         latest=metadata['season']['end_time'];status['sourceLatestMatch']=latest
-        splits(regime,latest,dt.datetime.now(dt.timezone.utc))
+        # Archive age does not gate the fresh API sample; merged evidence is checked below.
     file=f"data/season={regime['sourcePartition']}/data.parquet"
     response=get(f'https://huggingface.co/datasets/EliF77/brawlstars-ranked/resolve/{revision}/{file}',stream=True)
     sha=hashlib.sha256(); size=0
@@ -140,13 +142,25 @@ def refresh(root, baseline, status):
             size+=len(chunk)
             if size>1500000000: raise RefreshBlocked('Dataset exceeds the reviewed download size limit.')
             sha.update(chunk);f.write(chunk)
+    archive=root/regime['localFile']
+    if baseline.get('collector',{}).get('enabled'):
+        try:
+            summary=collect(archive,root/'recent.parquet',token,regime,limit=baseline['collector']['maxPlayers'])
+        except CollectionBlocked as e:
+            raise RefreshBlocked(str(e)) from None
+        finally:token=''
+        status['collection']=summary
+        merge_inputs(archive,root/'recent.parquet',root/'combined.parquet')
+        regime=dict(regime,localFile='combined.parquet')
+        with (root/'combined.parquet').open('rb') as combined:input_hash=hashlib.file_digest(combined,'sha256').hexdigest()
+    else:input_hash=sha.hexdigest()
     pf=pq.ParquetFile(root/regime['localFile']);col=pf.schema.names.index('battle_time')
     latest=max(pf.metadata.row_group(i).column(col).statistics.max for i in range(pf.num_row_groups))
     status['sourceLatestMatch']=latest
     regime=splits(regime,latest,dt.datetime.now(dt.timezone.utc))
     (root/'regime.json').write_text(json.dumps(regime))
-    (root/'provenance.json').write_text(json.dumps(dict(dataset='EliF77/brawlstars-ranked',revision=revision,file=file,sha256=sha.hexdigest(),bytes=size,license='mit')))
-    run(sys.executable,'ml/prepare.py','--data-dir',str(root),'--regime',str(root/'regime.json'),'--skip-time-stats')
+    (root/'provenance.json').write_text(json.dumps(dict(dataset='EliF77/brawlstars-ranked + official API sample' if status.get('collection') else 'EliF77/brawlstars-ranked',revision=revision,file=file,sha256=input_hash,archiveSha256=sha.hexdigest(),bytes=size,license='mit (archive); official API terms (recent sample)',collection=status.get('collection'))))
+    run(sys.executable,'ml/prepare.py','--data-dir',str(root),'--regime',str(root/'regime.json'),'--skip-time-stats','--sample-fraction','1')
     run(sys.executable,'ml/train.py','--data-dir',str(root),'--output',str(root/'candidate.json'))
     candidate=json.loads((root/'candidate.json').read_text())
     if not any(m['status']=='ready' for m in candidate['models'].values()):

@@ -52,7 +52,9 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       - name: Verify refresh guardrails
-        run: python ml/test_public_refresh.py
+        run: |
+          python ml/test_public_refresh.py
+          python ml/test_collect_recent.py
       - name: Check current patch and publish model or explicit waiting status
         run: python ml/public_refresh.py --data-dir "$RUNNER_TEMP/brawl-refresh"
         env:
