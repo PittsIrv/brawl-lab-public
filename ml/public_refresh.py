@@ -58,17 +58,23 @@ def get(url, **kwargs):
 def run(*args):
     subprocess.run(args,check=True)
 
-def splits(regime, latest, now):
+def splits(regime, latest, now, live_sample=False):
     last=dt.datetime.strptime(latest,'%Y%m%dT%H%M%S.%fZ').replace(tzinfo=dt.timezone.utc)
     if not dt.timedelta(0)<=now-last<=dt.timedelta(days=7):
         raise RefreshBlocked('Source match data is more than seven days old or future-dated; waiting for fresh current-patch matches.')
-    end=last.replace(hour=0,minute=0,second=0,microsecond=0)
+    end=last.replace(minute=0,second=0,microsecond=0) if live_sample else last.replace(hour=0,minute=0,second=0,microsecond=0)
     fmt=lambda d:d.strftime('%Y%m%dT%H%M%S.000Z')
     if fmt(end)>regime['end']: raise RefreshBlocked('Source extends beyond the verified Ranked regime.')
     regime=dict(regime,start=max(regime['start'],fmt(end-dt.timedelta(days=21))))
     # Prefer full-day holdouts. Early in a patch, two complete days support
     # fixed 10-hour validation and 12-hour test windows with two-hour gaps.
-    if fmt(end-dt.timedelta(days=4))>=regime['start']:
+    if live_sample and fmt(end-dt.timedelta(days=2))>=regime['start']:
+        # Rolling logs concentrate recent evidence within the current day.
+        # Fixed 12-hour holdouts, separated by two-hour embargoes; never use outcomes.
+        train_end=end-dt.timedelta(hours=28)
+        val_start=end-dt.timedelta(hours=26);val_end=end-dt.timedelta(hours=14)
+        test_start=end-dt.timedelta(hours=12)
+    elif fmt(end-dt.timedelta(days=4))>=regime['start']:
         train_end=end-dt.timedelta(days=2,hours=2)
         val_start=end-dt.timedelta(days=2);val_end=end-dt.timedelta(days=1,hours=2)
         test_start=end-dt.timedelta(days=1)
@@ -129,7 +135,7 @@ def refresh(root, baseline, status):
         raise RefreshBlocked('Brawler roster changed; catalog validation is required before training.')
     meta=get('https://huggingface.co/api/datasets/EliF77/brawlstars-ranked').json(); revision=meta['sha']
     status['sourceRevision']=revision
-    # A cheap early coverage check avoids downloading an unchanged stale parquet daily.
+    # Record archive coverage separately from the recent official sample.
     metadata=get(f'https://huggingface.co/datasets/EliF77/brawlstars-ranked/resolve/{revision}/metadata.json').json()
     if metadata.get('season',{}).get('season_label')==regime['sourcePartition']:
         latest=metadata['season']['end_time'];status['sourceLatestMatch']=latest
@@ -145,7 +151,7 @@ def refresh(root, baseline, status):
     archive=root/regime['localFile']
     if baseline.get('collector',{}).get('enabled'):
         try:
-            summary=collect(archive,root/'recent.parquet',token,regime,limit=baseline['collector']['maxPlayers'])
+            summary=collect(archive,root/'recent.parquet',token,regime,limit=baseline['collector']['maxPlayers'],rate=baseline['collector'].get('requestsPerSecond',5))
         except CollectionBlocked as e:
             raise RefreshBlocked(str(e)) from None
         finally:token=''
@@ -157,7 +163,7 @@ def refresh(root, baseline, status):
     pf=pq.ParquetFile(root/regime['localFile']);col=pf.schema.names.index('battle_time')
     latest=max(pf.metadata.row_group(i).column(col).statistics.max for i in range(pf.num_row_groups))
     status['sourceLatestMatch']=latest
-    regime=splits(regime,latest,dt.datetime.now(dt.timezone.utc))
+    regime=splits(regime,latest,dt.datetime.now(dt.timezone.utc),live_sample=bool(status.get('collection')))
     (root/'regime.json').write_text(json.dumps(regime))
     (root/'provenance.json').write_text(json.dumps(dict(dataset='EliF77/brawlstars-ranked + official API sample' if status.get('collection') else 'EliF77/brawlstars-ranked',revision=revision,file=file,sha256=input_hash,archiveSha256=sha.hexdigest(),bytes=size,license='mit (archive); official API terms (recent sample)',collection=status.get('collection'))))
     run(sys.executable,'ml/prepare.py','--data-dir',str(root),'--regime',str(root/'regime.json'),'--skip-time-stats','--sample-fraction','1')

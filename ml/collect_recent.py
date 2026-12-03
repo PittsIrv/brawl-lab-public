@@ -87,7 +87,8 @@ def choose_seeds(path,limit,day):
             if len(selected)>=limit:return selected
     return selected
 
-def collect(seed_path,output,token,regime,limit=3000):
+def collect(seed_path,output,token,regime,limit=3000,rate=5):
+    if not 1<=rate<=10:raise ValueError('Collection rate must be between 1 and 10 requests/second.')
     now=dt.datetime.now(dt.timezone.utc);seeds=choose_seeds(seed_path,limit,now.date().isoformat())
     if not seeds:raise CollectionBlocked('No eligible current-season seed players are available.')
     lock=threading.Lock();next_call=[0.0];stop=threading.Event()
@@ -95,7 +96,7 @@ def collect(seed_path,output,token,regime,limit=3000):
         for attempt in range(3):
             if stop.is_set():return []
             with lock:
-                pause=max(0,next_call[0]-time.monotonic());next_call[0]=max(time.monotonic(),next_call[0])+.2
+                pause=max(0,next_call[0]-time.monotonic());next_call[0]=max(time.monotonic(),next_call[0])+1/rate
             time.sleep(pause)
             try:
                 response=requests.get('https://bsproxy.royaleapi.dev/v1/players/%23'+tag[1:]+'/battlelog',headers={'Authorization':'Bearer '+token},timeout=20)
@@ -112,7 +113,7 @@ def collect(seed_path,output,token,regime,limit=3000):
                 time.sleep(2)
         return None
     rows=[];failed=0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
         for i,result in enumerate(pool.map(fetch,seeds),1):
             if result is None:failed+=1
             else:rows.extend(result)

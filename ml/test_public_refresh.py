@@ -15,6 +15,16 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(r['validationEnd'],'20261028T220000.000Z')
         self.assertEqual(r['trainEnd'],'20261027T220000.000Z')
         self.assertEqual(self.regime['end'],'20261119T090000.000Z')
+    def test_live_sample_uses_complete_hours_and_fixed_embargoes(self):
+        r=splits(self.regime,'20261030T191920.000Z',self.now,live_sample=True)
+        self.assertEqual(r['end'],'20261030T190000.000Z')
+        self.assertEqual(r['testStart'],'20261030T070000.000Z')
+        self.assertEqual(r['validationEnd'],'20261030T050000.000Z')
+        self.assertEqual(r['validationStart'],'20261029T170000.000Z')
+        self.assertEqual(r['trainEnd'],'20261029T150000.000Z')
+        with self.assertRaises(RefreshBlocked):
+            splits(self.regime,'20261022T000000.000Z',self.now,live_sample=True)
+
     def test_stale_future_and_new_regime_rejected(self):
         for latest in ('20261022T000000.000Z','20261031T000000.000Z'):
             with self.assertRaises(ValueError): splits(self.regime,latest,self.now)
